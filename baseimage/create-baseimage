@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 4 || -z $1 || -z $2 || -z $3 || -z $4 ]]; then
-	echo "Usage: $0 <jammy|noble|resolute> <registry> <user> <password>" >&2
+if [[ $# -lt 4 || $# -gt 5 || -z $1 || -z $2 || -z $3 ]]; then
+	echo "Usage: $0 <jammy|noble|resolute> <registry> <user> <password> [publish]" >&2
 	exit 1
 fi
 
 IMAGE_TAG=$1
 DOCKER_REGISTRY=$2
 DOCKER_USER=$3
-DOCKER_PWD=$4
+DOCKER_PWD=${4:-}
+PUBLISH=${5:-true}
 
 case "$IMAGE_TAG" in
 	jammy|noble|resolute) ;;
@@ -38,6 +39,14 @@ mmdebstrap \
     "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://security.ubuntu.com/ubuntu ${IMAGE_TAG}-security main multiverse restricted universe" \
     | podman import - "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
 
-podman login "$DOCKER_REGISTRY" -u "$DOCKER_USER" -p "$DOCKER_PWD"
-podman push "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
+if [[ "$PUBLISH" == "true" ]]; then
+	if [[ -z "$DOCKER_PWD" ]]; then
+		echo "Registry password is required when publish=true" >&2
+		exit 1
+	fi
+	podman login "$DOCKER_REGISTRY" -u "$DOCKER_USER" --password-stdin <<<"$DOCKER_PWD"
+	podman push "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
+else
+	echo "Publish disabled; local image: ${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
+fi
 

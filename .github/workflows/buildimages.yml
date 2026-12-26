@@ -2,220 +2,226 @@ name: Docker Build CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-images-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ${{ secrets.REPO || 'quay.io' }}
+  REGISTRY_USER: ${{ secrets.USER || 'sreejithp' }}
 
 jobs:
   ubuntu_image:
+    name: Ubuntu base (${{ matrix.release }})
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [jammy, noble, resolute]
     steps:
       - uses: actions/checkout@v5
-      - name: Add repos
-        run: |
-          echo "deb http://archive.ubuntu.com/ubuntu $(lsb_release -cs) main restricted universe multiverse" | sudo tee -a /etc/apt/sources.list
-          echo "deb http://archive.ubuntu.com/ubuntu $(lsb_release -cs)-updates main restricted universe multiverse" | sudo tee -a /etc/apt/sources.list
-          echo "deb http://archive.ubuntu.com/ubuntu $(lsb_release -cs)-backports main restricted universe multiverse" | sudo tee -a /etc/apt/sources.list
-          echo "deb http://security.ubuntu.com/ubuntu $(lsb_release -cs)-security main restricted universe multiverse" | sudo tee -a /etc/apt/sources.list
-      - name: Build Ubuntu docker jammy baseimage
-        run: sudo ./baseimage/create-baseimage jammy ${{ secrets.REPO }} ${{
-          secrets.USER }} ${{ secrets.PWD }}
-      - name: Build Ubuntu docker noble baseimage
-        run: sudo ./baseimage/create-baseimage noble ${{ secrets.REPO }} ${{
-          secrets.USER }} ${{ secrets.PWD }}
-      - name: Build Ubuntu docker resolute baseimage
-        run: sudo ./baseimage/create-baseimage resolute ${{ secrets.REPO }} ${{
-          secrets.USER }} ${{ secrets.PWD }}
-      - name: Completed image build
-        run: echo "completed image build"
 
-  ubuntu_jammy_dind:
-    runs-on: ubuntu-latest
-    container:
-      image: quay.io/sreejithp/ubuntu:jammy-dind-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Build Ubuntu jammy with dind
+      - name: Build Ubuntu base image
+        env:
+          REGISTRY_PASSWORD: ${{ secrets.PWD }}
+          PUBLISH: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
         run: |
-          cd dind/
-          docker build -f Dockerfile . \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/ubuntu:jammy-dind-latest \
-            --build-arg FROM="quay.io/sreejithp/ubuntu:jammy" \
-            --build-arg UBUNTU_RELEASE=jammy
-      - name: Login to Docker registry
-        run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
-          }}
-      - name: Push image to Docker registry
-        run: docker push ${{ secrets.REPO }}/${{ secrets.USER
-          }}/ubuntu:jammy-dind-latest
-      - name: Completed image build
-        run: echo "completed image build"
-    needs: ubuntu_image
+          sudo ./baseimage/create-baseimage \
+            "${{ matrix.release }}" \
+            "$REGISTRY" \
+            "$REGISTRY_USER" \
+            "$REGISTRY_PASSWORD" \
+            "$PUBLISH"
 
-  ubuntu_noble_dind:
+  ubuntu_dind:
+    name: Ubuntu ${{ matrix.release }} DinD
     runs-on: ubuntu-latest
-    container:
-      image: quay.io/sreejithp/ubuntu:noble-dind-latest
+    timeout-minutes: 45
+    needs: ubuntu_image
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [jammy, noble, resolute]
     steps:
       - uses: actions/checkout@v5
-      - name: Build Ubuntu noble with dind
-        run: |
-          cd dind/
-          docker build -f Dockerfile . \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/ubuntu:noble-dind-latest \
-            --build-arg FROM="quay.io/sreejithp/ubuntu:noble" \
-            --build-arg UBUNTU_RELEASE=noble
-      - name: Login to Docker registry
-        run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
-          }}
-      - name: Push image to Docker registry
-        run: docker push ${{ secrets.REPO }}/${{ secrets.USER
-          }}/ubuntu:noble-dind-latest
-      - name: Completed image build
-        run: echo "completed image build"
-    needs: ubuntu_image
+      - uses: docker/setup-buildx-action@v3
 
-  ubuntu_resolute_dind:
-    runs-on: ubuntu-latest
-    container:
-      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Build Ubuntu resolute with dind
-        run: |
-          cd dind/
-          docker build -f Dockerfile . \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/ubuntu:resolute-dind-latest \
-            --build-arg FROM="quay.io/sreejithp/ubuntu:resolute" \
-            --build-arg UBUNTU_RELEASE=resolute
-      - name: Login to Docker registry
-        run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
-          }}
-      - name: Push image to Docker registry
-        run: docker push ${{ secrets.REPO }}/${{ secrets.USER
-          }}/ubuntu:resolute-dind-latest
-      - name: Completed image build
-        run: echo "completed image build"
-    needs: ubuntu_image
+      - name: Log in to registry
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ env.REGISTRY_USER }}
+          password: ${{ secrets.PWD }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: dind
+          file: dind/Dockerfile
+          push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/ubuntu:${{ matrix.release }}-dind-latest
+          build-args: |
+            FROM=quay.io/sreejithp/ubuntu:${{ matrix.release }}
+            UBUNTU_RELEASE=${{ matrix.release }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   ubuntu_nsenter:
+    name: Ubuntu nsenter
     runs-on: ubuntu-latest
-    container:
-      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
-    env:
-      VERSION: 2.42.4
+    timeout-minutes: 45
+    needs: ubuntu_image
     steps:
       - uses: actions/checkout@v5
-      - name: Build Ubuntu based nsenter
-        run: |
-          cd nsenter/
-          docker build -f Dockerfile . --network=host \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/nsenter:latest \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/nsenter:$VERSION \
-            --build-arg FROM="quay.io/sreejithp/ubuntu:resolute" \
-            --build-arg TIMEZONE=America/Chicago \
-            --build-arg UTIL_LINUX_VER=$VERSION \
-            --build-arg UBUNTU_RELEASE=resolute
-      - name: Login to Docker registry
-        run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
-          }}
-      - name: Push image to Docker registry
-        run: |
-          docker push ${{ secrets.REPO }}/${{ secrets.USER }}/nsenter:latest
-          docker push ${{ secrets.REPO }}/${{ secrets.USER }}/nsenter:$VERSION
-      - name: Completed image build
-        run: echo "completed image build"
-    needs: ubuntu_resolute_dind
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to registry
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ env.REGISTRY_USER }}
+          password: ${{ secrets.PWD }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: nsenter
+          file: nsenter/Dockerfile
+          push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/nsenter:latest
+            ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/nsenter:2.42.4
+          build-args: |
+            FROM=quay.io/sreejithp/ubuntu:resolute
+            TIMEZONE=America/Chicago
+            UTIL_LINUX_VER=2.42.4
+            UBUNTU_RELEASE=resolute
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   alpine_image:
+    name: Alpine
     runs-on: ubuntu-latest
-    container:
-      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
+    timeout-minutes: 45
+    needs: ubuntu_image
     steps:
       - uses: actions/checkout@v5
-      - name: Get latest Alpine minirootfs version
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Get latest Alpine minirootfs
         id: alpine
+        shell: bash
         run: |
-          set -e
-          BASE_URL="https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/"
+          set -euo pipefail
+          base_url="https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64"
+          file=$(curl --fail --silent --show-error --location "$base_url/" |
+            grep -oE 'alpine-minirootfs-[0-9]+\.[0-9]+\.[0-9]+-x86_64\.tar\.gz' |
+            sort -V | tail -n1)
 
-          FILE=$(curl -s $BASE_URL \
-            | grep -oE 'alpine-minirootfs-[0-9]+\.[0-9]+\.[0-9]+-x86_64\.tar\.gz' \
-            | sort -V | tail -n1)
+          if [[ -z "$file" ]]; then
+            echo "Unable to determine the latest Alpine minirootfs" >&2
+            exit 1
+          fi
 
-          VERSION=$(echo "$FILE" | sed -E 's/alpine-minirootfs-([0-9]+\.[0-9]+\.[0-9]+)-x86_64\.tar\.gz/\1/')
+          version=${file#alpine-minirootfs-}
+          version=${version%-x86_64.tar.gz}
+          echo "url=$base_url/$file" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-          URL="https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/${FILE}"
+      - name: Log in to registry
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ env.REGISTRY_USER }}
+          password: ${{ secrets.PWD }}
 
-          echo "Latest version: $VERSION"
-          echo "URL: $URL"
-
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-      - name: Build Alpine image
-        run: |
-          cd alpine
-          docker build -f Dockerfile \
-            --build-arg ALPINE_URL="${{ steps.alpine.outputs.url }}" \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/alpine:latest \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/alpine:${{ steps.alpine.outputs.version }} .
-      - name: Login to Docker registry
-        run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
-          }}
-      - name: Push image to Docker registry
-        run: |
-          docker push ${{ secrets.REPO }}/${{ secrets.USER }}/alpine:latest
-          docker push ${{ secrets.REPO }}/${{ secrets.USER }}/alpine:${{ steps.alpine.outputs.version }}
-      - name: Completed image build
-        run: echo "completed image build"
-    needs: ubuntu_resolute_dind
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: alpine
+          file: alpine/Dockerfile
+          push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/alpine:latest
+            ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/alpine:${{ steps.alpine.outputs.version }}
+          build-args: |
+            ALPINE_URL=${{ steps.alpine.outputs.url }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   ubuntu_opensshd_image:
+    name: Ubuntu OpenSSH server
     runs-on: ubuntu-latest
-    container:
-      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
+    timeout-minutes: 45
+    needs: ubuntu_image
     steps:
       - uses: actions/checkout@v5
-      - name: Build Ubuntu based sshd
-        run: |
-          cd openssh/
-          docker build -f Dockerfile . --network=host \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/sshd:resolute-latest \
-            --build-arg FROM="quay.io/sreejithp/ubuntu:resolute" \
-            --build-arg TIMEZONE=America/Chicago \
-            --build-arg UTIL_LINUX_VER=$VERSION \
-            --build-arg UBUNTU_RELEASE=resolute
-      - name: Login to Docker registry
-        run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
-          }}
-      - name: Push image to Docker registry
-        run: |
-          docker push ${{ secrets.REPO }}/${{ secrets.USER }}/sshd:resolute-latest
-      - name: Completed image build
-        run: echo "completed image build"
-    needs: ubuntu_resolute_dind
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to registry
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ env.REGISTRY_USER }}
+          password: ${{ secrets.PWD }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: openssh
+          file: openssh/Dockerfile
+          push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/sshd:resolute-latest
+          build-args: |
+            FROM=quay.io/sreejithp/ubuntu:resolute
+            TIMEZONE=America/Chicago
+            UBUNTU_RELEASE=resolute
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   ubuntu_openldap_image:
+    name: Ubuntu OpenLDAP
     runs-on: ubuntu-latest
-    container:
-      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
+    timeout-minutes: 45
+    needs: ubuntu_image
     steps:
       - uses: actions/checkout@v5
-      - name: Build Ubuntu based openldap
-        run: |
-          cd openldap/
-          docker build -f Dockerfile . --network=host \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/openldap:resolute-latest \
-            --build-arg FROM="quay.io/sreejithp/ubuntu:resolute" \
-            --build-arg TIMEZONE=America/Chicago \
-            --build-arg UTIL_LINUX_VER=$VERSION \
-            --build-arg UBUNTU_RELEASE=resolute
-      - name: Login to Docker registry
-        run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
-          }}
-      - name: Push image to Docker registry
-        run: |
-          docker push ${{ secrets.REPO }}/${{ secrets.USER }}/openldap:resolute-latest
-      - name: Completed image build
-        run: echo "completed image build"
-    needs: ubuntu_resolute_dind
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to registry
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ env.REGISTRY_USER }}
+          password: ${{ secrets.PWD }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: openldap
+          file: openldap/Dockerfile
+          push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/openldap:resolute-latest
+          build-args: |
+            FROM=quay.io/sreejithp/ubuntu:resolute
+            TIMEZONE=America/Chicago
+            UBUNTU_RELEASE=resolute
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
