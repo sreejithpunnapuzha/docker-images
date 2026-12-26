@@ -81,7 +81,7 @@ jobs:
     name: Ubuntu nsenter
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: ubuntu_image
+    needs: ubuntu_dind
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
@@ -115,7 +115,7 @@ jobs:
     name: Alpine
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: ubuntu_image
+    needs: ubuntu_dind
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
@@ -166,7 +166,7 @@ jobs:
     name: Ubuntu OpenSSH server
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: ubuntu_image
+    needs: ubuntu_dind
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
@@ -198,7 +198,7 @@ jobs:
     name: Ubuntu OpenLDAP
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: ubuntu_image
+    needs: ubuntu_dind
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
