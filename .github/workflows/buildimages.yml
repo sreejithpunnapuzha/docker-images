@@ -75,10 +75,33 @@ jobs:
         run: echo "completed image build"
     needs: ubuntu_image
 
+  ubuntu_resolute_dind:
+    runs-on: ubuntu-latest
+    container:
+      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build Ubuntu resolute with dind
+        run: |
+          cd dind/
+          docker build -f Dockerfile . \
+            -t ${{ secrets.REPO }}/${{ secrets.USER }}/ubuntu:resolute-dind-latest \
+            --build-arg FROM="quay.io/sreejithp/ubuntu:resolute" \
+            --build-arg UBUNTU_RELEASE=resolute
+      - name: Login to Docker registry
+        run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
+          }}
+      - name: Push image to Docker registry
+        run: docker push ${{ secrets.REPO }}/${{ secrets.USER
+          }}/ubuntu:resolute-dind-latest
+      - name: Completed image build
+        run: echo "completed image build"
+    needs: ubuntu_image
+
   ubuntu_nsenter:
     runs-on: ubuntu-latest
     container:
-      image: quay.io/sreejithp/ubuntu:noble-dind-latest
+      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
     env:
       VERSION: 2.40.3
     steps:
@@ -89,10 +112,10 @@ jobs:
           docker build -f Dockerfile . --network=host \
             -t ${{ secrets.REPO }}/${{ secrets.USER }}/nsenter:latest \
             -t ${{ secrets.REPO }}/${{ secrets.USER }}/nsenter:$VERSION \
-            --build-arg FROM="quay.io/sreejithp/ubuntu:noble" \
+            --build-arg FROM="quay.io/sreejithp/ubuntu:resolute" \
             --build-arg TIMEZONE=America/Chicago \
             --build-arg UTIL_LINUX_VER=$VERSION \
-            --build-arg UBUNTU_RELEASE=noble
+            --build-arg UBUNTU_RELEASE=resolute
       - name: Login to Docker registry
         run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
           }}
@@ -102,12 +125,12 @@ jobs:
           docker push ${{ secrets.REPO }}/${{ secrets.USER }}/nsenter:$VERSION
       - name: Completed image build
         run: echo "completed image build"
-    needs: ubuntu_noble_dind
+    needs: ubuntu_resolute_dind
 
   alpine_image:
     runs-on: ubuntu-latest
     container:
-      image: quay.io/sreejithp/ubuntu:noble-dind-latest
+      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
     steps:
       - uses: actions/checkout@v5
       - name: Get latest Alpine minirootfs version
@@ -145,54 +168,54 @@ jobs:
           docker push ${{ secrets.REPO }}/${{ secrets.USER }}/alpine:${{ steps.alpine.outputs.version }}
       - name: Completed image build
         run: echo "completed image build"
-    needs: ubuntu_noble_dind
+    needs: ubuntu_resolute_dind
 
   ubuntu_opensshd_image:
     runs-on: ubuntu-latest
     container:
-      image: quay.io/sreejithp/ubuntu:noble-dind-latest
+      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
     steps:
       - uses: actions/checkout@v5
       - name: Build Ubuntu based sshd
         run: |
           cd openssh/
           docker build -f Dockerfile . --network=host \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/sshd:noble-latest \
-            --build-arg FROM="quay.io/sreejithp/ubuntu:noble" \
+            -t ${{ secrets.REPO }}/${{ secrets.USER }}/sshd:resolute-latest \
+            --build-arg FROM="quay.io/sreejithp/ubuntu:resolute" \
             --build-arg TIMEZONE=America/Chicago \
             --build-arg UTIL_LINUX_VER=$VERSION \
-            --build-arg UBUNTU_RELEASE=noble
+            --build-arg UBUNTU_RELEASE=resolute
       - name: Login to Docker registry
         run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
           }}
       - name: Push image to Docker registry
         run: |
-          docker push ${{ secrets.REPO }}/${{ secrets.USER }}/sshd:noble-latest
+          docker push ${{ secrets.REPO }}/${{ secrets.USER }}/sshd:resolute-latest
       - name: Completed image build
         run: echo "completed image build"
-    needs: ubuntu_noble_dind
+    needs: ubuntu_resolute_dind
 
   ubuntu_openldap_image:
     runs-on: ubuntu-latest
     container:
-      image: quay.io/sreejithp/ubuntu:noble-dind-latest
+      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
     steps:
       - uses: actions/checkout@v5
       - name: Build Ubuntu based openldap
         run: |
-          cd openssh/
+          cd openldap/
           docker build -f Dockerfile . --network=host \
-            -t ${{ secrets.REPO }}/${{ secrets.USER }}/openldap:noble-latest \
-            --build-arg FROM="quay.io/sreejithp/ubuntu:noble" \
+            -t ${{ secrets.REPO }}/${{ secrets.USER }}/openldap:resolute-latest \
+            --build-arg FROM="quay.io/sreejithp/ubuntu:resolute" \
             --build-arg TIMEZONE=America/Chicago \
             --build-arg UTIL_LINUX_VER=$VERSION \
-            --build-arg UBUNTU_RELEASE=noble
+            --build-arg UBUNTU_RELEASE=resolute
       - name: Login to Docker registry
         run: docker login ${{ secrets.REPO }} -u ${{ secrets.USER }} -p ${{ secrets.PWD
           }}
       - name: Push image to Docker registry
         run: |
-          docker push ${{ secrets.REPO }}/${{ secrets.USER }}/openldap:noble-latest
+          docker push ${{ secrets.REPO }}/${{ secrets.USER }}/openldap:resolute-latest
       - name: Completed image build
         run: echo "completed image build"
-    needs: ubuntu_noble_dind
+    needs: ubuntu_resolute_dind

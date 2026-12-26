@@ -18,4 +18,7 @@ sudo ./baseimage/create-baseimage <jammy|noble|resolute> <registry> <user> <pass
 ```
 
 The script installs `mmdebstrap` and Podman, bootstraps the release with its
-updates and security repositories, and pushes the image to the specified registry.
+updates and security repositories, upgrades its packages, cleans the APT cache,
+and pushes the image to the specified registry. The image is configured to
+include phased updates. Run `apt-get update` in the image before installing
+additional packages.
