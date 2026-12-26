@@ -103,7 +103,7 @@ jobs:
     container:
       image: quay.io/sreejithp/ubuntu:resolute-dind-latest
     env:
-      VERSION: 2.40.3
+      VERSION: 2.42.4
     steps:
       - uses: actions/checkout@v5
       - name: Build Ubuntu based nsenter
