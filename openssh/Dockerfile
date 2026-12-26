@@ -1,7 +1,7 @@
-ARG FROM=quay.io/sreejithp/ubuntu:jammy
+ARG FROM=quay.io/sreejithp/ubuntu:resolute
 FROM ${FROM}
 
-ARG UBUNTU_RELEASE=jammy
+ARG UBUNTU_RELEASE=resolute
 
 RUN echo "deb https://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE} main restricted universe multiverse" > /etc/apt/sources.list; \
 echo "deb https://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE}-updates main restricted universe multiverse" >> /etc/apt/sources.list; \

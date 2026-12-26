@@ -49,4 +49,3 @@ if [[ "$PUBLISH" == "true" ]]; then
 else
 	echo "Publish disabled; local image: ${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
 fi
-

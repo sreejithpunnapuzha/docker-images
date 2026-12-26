@@ -1,9 +1,9 @@
-ARG FROM=quay.io/sreejithp/ubuntu:jammy
+ARG FROM=quay.io/sreejithp/ubuntu:resolute
 FROM ${FROM} as builder
 
 ARG TIMEZONE=America/Chicago
 ARG UTIL_LINUX_VER=2.40.3
-ARG UBUNTU_RELEASE=jammy
+ARG UBUNTU_RELEASE=resolute
 
 RUN ln -snf /usr/share/zoneinfo/$TIMEZONE /etc/localtime && echo $TIMEZONE > /etc/timezone; \
     echo "deb http://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE} main restricted universe multiverse" > /etc/apt/sources.list; \

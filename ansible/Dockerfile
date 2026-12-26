@@ -1,4 +1,5 @@
-FROM ubuntu:24.04
+ARG FROM=quay.io/sreejithp/ubuntu:resolute
+FROM ${FROM}
 
 ARG DEBIAN_FRONTEND=noninteractive
 
