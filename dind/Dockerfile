@@ -3,13 +3,13 @@ FROM ${FROM}
 
 ARG UBUNTU_RELEASE=jammy
 
-RUN echo "deb http://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE} main restricted universe multiverse" > /etc/apt/sources.list; \
-	echo "deb http://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE}-updates main restricted universe multiverse" >> /etc/apt/sources.list; \
-	echo "deb http://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE}-backports main restricted universe multiverse" >> /etc/apt/sources.list; \
-	echo "deb http://security.ubuntu.com/ubuntu ${UBUNTU_RELEASE}-security main restricted universe multiverse" >> /etc/apt/sources.list; \
-	apt update && apt dist-upgrade -y; \
-	apt install -y wget ca-certificates openssh-client e2fsprogs iptables openssl xfsprogs xz-utils pigz libseccomp2 \
-	&& apt autoremove -y && apt clean && rm -rf /var/lib/apt/lists/*
+RUN echo "deb https://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE} main restricted universe multiverse" > /etc/apt/sources.list; \
+	echo "deb https://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE}-updates main restricted universe multiverse" >> /etc/apt/sources.list; \
+	echo "deb https://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE}-backports main restricted universe multiverse" >> /etc/apt/sources.list; \
+	echo "deb https://security.ubuntu.com/ubuntu ${UBUNTU_RELEASE}-security main restricted universe multiverse" >> /etc/apt/sources.list; \
+	apt-get update && apt-get dist-upgrade -y && \
+	apt-get install -y --no-install-recommends wget ca-certificates openssh-client e2fsprogs iptables openssl xfsprogs xz-utils pigz libseccomp2 && \
+	apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 ENV DOCKER_CHANNEL stable
 ENV DOCKER_VERSION 29.10.2

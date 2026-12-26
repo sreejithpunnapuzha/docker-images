@@ -2,12 +2,9 @@ FROM ubuntu:24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
 
-ENV pip_packages "ansible ansible-lint"
-
 # Install dependencies.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       apt-utils \
        build-essential \
        locales \
        libffi-dev \
@@ -16,21 +13,19 @@ RUN apt-get update \
        python3-dev \
        python3-setuptools \
        python3-pip \
-       software-properties-common \
+       python3-venv \
        rsyslog systemd systemd-cron sudo iproute2 \
     && apt-get clean \
-    && rm -Rf /var/lib/apt/lists/* \
-    && rm -Rf /usr/share/doc && rm -Rf /usr/share/man
+    && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
 RUN sed -i 's/^\($ModLoad imklog\)/#\1/' /etc/rsyslog.conf
 
 # Fix potential UTF-8 errors with ansible-test.
 RUN locale-gen en_US.UTF-8
 
-# Remove useless Python environment warning flag.
-RUN sudo rm -rf /usr/lib/python3.12/EXTERNALLY-MANAGED
-
-# Install Ansible via Pip.
-RUN pip3 install $pip_packages
+# Keep pip-installed tools separate from Ubuntu-managed Python packages.
+RUN python3 -m venv /opt/ansible \
+    && /opt/ansible/bin/pip install --no-cache-dir ansible ansible-lint
+ENV PATH="/opt/ansible/bin:${PATH}"
 
 COPY initctl_faker .
 RUN chmod +x initctl_faker && rm -fr /sbin/initctl && ln -s /initctl_faker /sbin/initctl

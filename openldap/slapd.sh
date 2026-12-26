@@ -7,7 +7,7 @@ status () {
 }
 
 set +x
-: LDAP_ROOTPASS=${LDAP_ROOTPASS}
+: "${LDAP_ROOTPASS:?Set LDAP_ROOTPASS to a non-empty administrator password}"
 : LDAP_DOMAIN=${LDAP_DOMAIN}
 : LDAP_ORGANISATION=${LDAP_ORGANISATION}
 

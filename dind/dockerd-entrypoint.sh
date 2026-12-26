@@ -108,12 +108,15 @@ if [ "$#" -eq 0 ] || [ "${1#-}" != "$1" ]; then
 	esac
 
 	# add our default arguments
-	if [ -n "${DOCKER_TLS_CERTDIR:-}" ] \
-		&& _tls_generate_certs "$DOCKER_TLS_CERTDIR" \
-		&& [ -s "$DOCKER_TLS_CERTDIR/server/ca.pem" ] \
-		&& [ -s "$DOCKER_TLS_CERTDIR/server/cert.pem" ] \
-		&& [ -s "$DOCKER_TLS_CERTDIR/server/key.pem" ] \
-	; then
+	if [ -n "${DOCKER_TLS_CERTDIR:-}" ]; then
+		if ! _tls_generate_certs "$DOCKER_TLS_CERTDIR" \
+			|| [ ! -s "$DOCKER_TLS_CERTDIR/server/ca.pem" ] \
+			|| [ ! -s "$DOCKER_TLS_CERTDIR/server/cert.pem" ] \
+			|| [ ! -s "$DOCKER_TLS_CERTDIR/server/key.pem" ]; then
+			echo >&2 "error: unable to generate Docker TLS certificates; refusing to start an unauthenticated daemon"
+			exit 1
+		fi
+
 		# generate certs and use TLS if requested/possible (default in 19.03+)
 		set -- dockerd \
 			--host="$dockerSocket" \
@@ -125,7 +128,7 @@ if [ "$#" -eq 0 ] || [ "${1#-}" != "$1" ]; then
 			"$@"
 		DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS="${DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS:-} -p 0.0.0.0:2376:2376/tcp"
 	else
-		# TLS disabled (-e DOCKER_TLS_CERTDIR='') or missing certs
+		# Plain TCP is only enabled when TLS is explicitly disabled.
 		set -- dockerd \
 			--host="$dockerSocket" \
 			--host=tcp://0.0.0.0:2375 \

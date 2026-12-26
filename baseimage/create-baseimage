@@ -26,7 +26,7 @@ sudo apt-get install -y mmdebstrap podman ubuntu-keyring
 mmdebstrap \
     --variant=minbase \
     --architectures=amd64 \
-    --include=apt,curl,wget,bash,ubuntu-keyring \
+    --include=apt,curl,wget,bash,ubuntu-keyring,ca-certificates \
     --customize-hook='printf "%s\n" "Update-Manager::Always-Include-Phased-Updates true;" "APT::Get::Always-Include-Phased-Updates true;" > "$1/etc/apt/apt.conf.d/99-Phased-Updates"' \
     --customize-hook='chroot "$1" apt-get update' \
     --customize-hook='DEBIAN_FRONTEND=noninteractive chroot "$1" apt-get -y dist-upgrade' \
@@ -34,9 +34,9 @@ mmdebstrap \
     --customize-hook='find "$1/var/lib/apt/lists" -type f -delete' \
     --customize-hook='rm -f "$1/var/cache/apt/pkgcache.bin" "$1/var/cache/apt/srcpkgcache.bin"' \
     "$IMAGE_TAG" - \
-    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu $IMAGE_TAG main multiverse restricted universe" \
-    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu ${IMAGE_TAG}-updates main multiverse restricted universe" \
-    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://security.ubuntu.com/ubuntu ${IMAGE_TAG}-security main multiverse restricted universe" \
+    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu $IMAGE_TAG main multiverse restricted universe" \
+    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu ${IMAGE_TAG}-updates main multiverse restricted universe" \
+    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://security.ubuntu.com/ubuntu ${IMAGE_TAG}-security main multiverse restricted universe" \
     | podman import - "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
 
 if [[ "$PUBLISH" == "true" ]]; then
