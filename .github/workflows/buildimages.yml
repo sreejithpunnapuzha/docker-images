@@ -23,6 +23,9 @@ jobs:
       - name: Build Ubuntu docker noble baseimage
         run: sudo ./baseimage/create-baseimage noble ${{ secrets.REPO }} ${{
           secrets.USER }} ${{ secrets.PWD }}
+      - name: Build Ubuntu docker resolute baseimage
+        run: sudo ./baseimage/create-baseimage resolute ${{ secrets.REPO }} ${{
+          secrets.USER }} ${{ secrets.PWD }}
       - name: Completed image build
         run: echo "completed image build"
 

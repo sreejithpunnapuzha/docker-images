@@ -1,80 +1,37 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
-WORKSPACEDIR="$(mktemp -d -p /var/tmp baseimg-tmp.XXXXXX)"
+if [[ $# -ne 4 || -z $1 || -z $2 || -z $3 || -z $4 ]]; then
+	echo "Usage: $0 <jammy|noble|resolute> <registry> <user> <password>" >&2
+	exit 1
+fi
+
 IMAGE_TAG=$1
 DOCKER_REGISTRY=$2
 DOCKER_USER=$3
 DOCKER_PWD=$4
 
-#Install necessary packages
-sudo apt-get update && sudo apt-get install -y apt-transport-https ca-certificates curl wget gnupg-agent software-properties-common multistrap podman podman-compose
+case "$IMAGE_TAG" in
+	jammy|noble|resolute) ;;
+	*)
+		echo "Unsupported Ubuntu release: $IMAGE_TAG" >&2
+		exit 1
+		;;
+esac
 
-#Configuration for multistrap
-cat << EOF | tee ${WORKSPACEDIR}/noble.conf
-[General]
-arch=amd64
-directory=ubuntu_noble
-cleanup=true
-noauth=false
-explicitsuite=false
-unpack=true
-bootstrap=noble noble-updates noble-security
+sudo apt-get update
+sudo apt-get install -y mmdebstrap podman ubuntu-keyring
 
-[noble]
-packages=apt curl wget bash
-source=http://archive.ubuntu.com/ubuntu
-keyring=ubuntu-keyring
-suite=noble
-components=main multiverse restricted universe
+mmdebstrap \
+    --variant=minbase \
+    --architectures=amd64 \
+    --include=apt,curl,wget,bash,ubuntu-keyring \
+    "$IMAGE_TAG" - \
+    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu $IMAGE_TAG main multiverse restricted universe" \
+    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu ${IMAGE_TAG}-updates main multiverse restricted universe" \
+    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://security.ubuntu.com/ubuntu ${IMAGE_TAG}-security main multiverse restricted universe" \
+    | podman import - "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
 
-[noble-updates]
-packages=apt curl wget bash
-source=http://archive.ubuntu.com/ubuntu
-suite=noble-updates
-components=main multiverse restricted universe
+podman login "$DOCKER_REGISTRY" -u "$DOCKER_USER" -p "$DOCKER_PWD"
+podman push "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
 
-[noble-security]
-packages=apt curl wget bash
-source=http://archive.ubuntu.com/ubuntu
-suite=noble-security
-components=main multiverse restricted universe
-EOF
-
-cat << EOF | tee ${WORKSPACEDIR}/resolute.conf
-[General]
-arch=amd64
-directory=ubuntu_resolute
-cleanup=true
-noauth=false
-explicitsuite=false
-unpack=true
-bootstrap=resolute resolute-updates resolute-security
-
-[resolute]
-packages=apt curl wget bash
-source=http://archive.ubuntu.com/ubuntu
-keyring=ubuntu-keyring
-suite=resolute
-components=main multiverse restricted universe
-
-[resolute-updates]
-packages=apt curl wget bash
-source=http://archive.ubuntu.com/ubuntu
-suite=resolute-updates
-components=main multiverse restricted universe
-
-[resolute-security]
-packages=apt curl wget bash
-source=http://archive.ubuntu.com/ubuntu
-suite=resolute-security
-components=main multiverse restricted universe
-EOF
-
-#Build image using multistrap
-cd ${WORKSPACEDIR}
-multistrap -f ${WORKSPACEDIR}/${IMAGE_TAG}.conf
-tar -C ubuntu_${IMAGE_TAG} -c . | podman import - "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
-
-#Login and push podman image
-podman login ${DOCKER_REGISTRY} -u ${DOCKER_USER} -p ${DOCKER_PWD}
-podman push ${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}
