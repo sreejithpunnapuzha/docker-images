@@ -78,7 +78,7 @@ jobs:
   ubuntu_resolute_dind:
     runs-on: ubuntu-latest
     container:
-      image: quay.io/sreejithp/ubuntu:noble-dind-latest
+      image: quay.io/sreejithp/ubuntu:resolute-dind-latest
     steps:
       - uses: actions/checkout@v5
       - name: Build Ubuntu resolute with dind

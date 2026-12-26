@@ -18,7 +18,7 @@ ENV LDAP_DOMAIN aastha.inc
 
 EXPOSE 389 636
 
-RUN mkdir /etc/service/slapd
+RUN mkdir -p /etc/service/slapd
 ADD slapd.sh /etc/service/slapd/run
 
 # To store config outside the container, mount /etc/ldap/slapd.d as a data volume.
