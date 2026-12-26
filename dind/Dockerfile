@@ -12,10 +12,10 @@ RUN echo "deb http://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE} main restricted
 	&& apt autoremove -y && apt clean && rm -rf /var/lib/apt/lists/*
 
 ENV DOCKER_CHANNEL stable
-ENV DOCKER_VERSION 27.4.1
+ENV DOCKER_VERSION 29.10.2
 ENV dockerArch x86_64
 # https://github.com/docker/docker/tree/master/hack/dind
-ENV DIND_COMMIT 65cfcc28ab37cb75e1560e4b4738719c07c6618e
+ENV DIND_COMMIT 8d9e3502aba39127e4d12196dae16d306f76993d
 
 RUN set -eux; \
 	if ! wget -O docker.tgz "https://download.docker.com/linux/static/${DOCKER_CHANNEL}/${dockerArch}/docker-${DOCKER_VERSION}.tgz"; then \
@@ -34,7 +34,7 @@ RUN set -eux; \
 	adduser --system --ingroup dockremap dockremap; \
 	echo 'dockremap:165536:65536' >> /etc/subuid; \
 	echo 'dockremap:165536:65536' >> /etc/subgid; \
-	wget -O /usr/local/bin/dind "https://raw.githubusercontent.com/docker/docker/${DIND_COMMIT}/hack/dind"; \
+	wget -O /usr/local/bin/dind "https://raw.githubusercontent.com/moby/moby/${DIND_COMMIT}/hack/dind"; \
 	chmod +x /usr/local/bin/dind
 
 COPY modprobe.sh /usr/local/bin/modprobe
