@@ -11,11 +11,11 @@ RUN echo "deb https://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE} main restricte
 	apt-get install -y --no-install-recommends wget ca-certificates openssh-client e2fsprogs iptables openssl xfsprogs xz-utils pigz libseccomp2 && \
 	apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-ENV DOCKER_CHANNEL stable
-ENV DOCKER_VERSION 29.10.2
-ENV dockerArch x86_64
+ENV DOCKER_CHANNEL=stable
+ENV DOCKER_VERSION=29.10.2
+ENV dockerArch=x86_64
 # https://github.com/docker/docker/tree/master/hack/dind
-ENV DIND_COMMIT 8d9e3502aba39127e4d12196dae16d306f76993d
+ENV DIND_COMMIT=8d9e3502aba39127e4d12196dae16d306f76993d
 
 RUN set -eux; \
 	if ! wget -O docker.tgz "https://download.docker.com/linux/static/${DOCKER_CHANNEL}/${dockerArch}/docker-${DOCKER_VERSION}.tgz"; then \

@@ -1,5 +1,5 @@
 ARG FROM=quay.io/sreejithp/ubuntu:resolute
-FROM ${FROM} as builder
+FROM ${FROM} AS builder
 
 ARG TIMEZONE=America/Chicago
 ARG UTIL_LINUX_VER=2.40.3

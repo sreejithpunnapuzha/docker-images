@@ -12,8 +12,8 @@ LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommen
 apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # Default configuration: can be overridden at the docker command line
-ENV LDAP_ORGANISATION Aastha Inc.
-ENV LDAP_DOMAIN aastha.inc
+ENV LDAP_ORGANISATION="Aastha Inc."
+ENV LDAP_DOMAIN=aastha.inc
 
 EXPOSE 389 636
 
