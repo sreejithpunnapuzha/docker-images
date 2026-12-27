@@ -3,21 +3,20 @@ FROM ${FROM}
 
 ARG UBUNTU_RELEASE=resolute
 
-RUN echo "deb https://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE} main restricted universe multiverse" > /etc/apt/sources.list; \
-	echo "deb https://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE}-updates main restricted universe multiverse" >> /etc/apt/sources.list; \
-	echo "deb https://archive.ubuntu.com/ubuntu ${UBUNTU_RELEASE}-backports main restricted universe multiverse" >> /etc/apt/sources.list; \
-	echo "deb https://security.ubuntu.com/ubuntu ${UBUNTU_RELEASE}-security main restricted universe multiverse" >> /etc/apt/sources.list; \
+RUN set -eux; \
+	. /etc/os-release; test "$VERSION_CODENAME" = "$UBUNTU_RELEASE"; \
 	apt-get update && apt-get dist-upgrade -y && \
 	apt-get install -y --no-install-recommends wget ca-certificates openssh-client e2fsprogs iptables openssl xfsprogs xz-utils pigz libseccomp2 && \
 	apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 ENV DOCKER_CHANNEL=stable
 ENV DOCKER_VERSION=29.10.2
-ENV dockerArch=x86_64
+ARG TARGETARCH
 # https://github.com/docker/docker/tree/master/hack/dind
 ENV DIND_COMMIT=8d9e3502aba39127e4d12196dae16d306f76993d
 
 RUN set -eux; \
+	case "$TARGETARCH" in amd64) dockerArch=x86_64 ;; arm64) dockerArch=aarch64 ;; *) echo >&2 "Unsupported architecture: $TARGETARCH"; exit 1 ;; esac; \
 	if ! wget -O docker.tgz "https://download.docker.com/linux/static/${DOCKER_CHANNEL}/${dockerArch}/docker-${DOCKER_VERSION}.tgz"; then \
 	echo >&2 "error: failed to download 'docker-${DOCKER_VERSION}' from '${DOCKER_CHANNEL}' for '${dockerArch}'"; \
 	exit 1; \

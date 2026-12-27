@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 4 || $# -gt 5 || -z $1 || -z $2 || -z $3 ]]; then
-	echo "Usage: $0 <jammy|noble|resolute> <registry> <user> <password> [publish]" >&2
+if [[ $# -lt 4 || $# -gt 7 || -z $1 || -z $2 || -z $3 ]]; then
+	echo "Usage: $0 <jammy|noble|resolute> <registry> <user> <password> [publish] [amd64|arm64] [image-tag]" >&2
 	exit 1
 fi
 
@@ -11,6 +11,8 @@ DOCKER_REGISTRY=$2
 DOCKER_USER=$3
 DOCKER_PWD=${4:-}
 PUBLISH=${5:-true}
+ARCH=${6:-amd64}
+OUTPUT_TAG=${7:-$IMAGE_TAG}
 
 case "$IMAGE_TAG" in
 	jammy|noble|resolute) ;;
@@ -20,12 +22,23 @@ case "$IMAGE_TAG" in
 		;;
 esac
 
+case "$ARCH" in
+	amd64) ARCHIVE=https://archive.ubuntu.com/ubuntu; SECURITY=https://security.ubuntu.com/ubuntu ;;
+	arm64) ARCHIVE=https://ports.ubuntu.com/ubuntu-ports; SECURITY=$ARCHIVE ;;
+	*) echo "Unsupported architecture: $ARCH" >&2; exit 1 ;;
+esac
+
+if [[ "$PUBLISH" == "true" && -z "$DOCKER_PWD" ]]; then
+	echo "Registry password is required when publish=true" >&2
+	exit 1
+fi
+
 sudo apt-get update
 sudo apt-get install -y mmdebstrap podman ubuntu-keyring
 
 mmdebstrap \
     --variant=minbase \
-    --architectures=amd64 \
+    --architectures="$ARCH" \
     --include=apt,curl,wget,bash,ubuntu-keyring,ca-certificates \
     --customize-hook='printf "%s\n" "Update-Manager::Always-Include-Phased-Updates true;" "APT::Get::Always-Include-Phased-Updates true;" > "$1/etc/apt/apt.conf.d/99-Phased-Updates"' \
     --customize-hook='chroot "$1" apt-get update' \
@@ -34,18 +47,14 @@ mmdebstrap \
     --customize-hook='find "$1/var/lib/apt/lists" -type f -delete' \
     --customize-hook='rm -f "$1/var/cache/apt/pkgcache.bin" "$1/var/cache/apt/srcpkgcache.bin"' \
     "$IMAGE_TAG" - \
-    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu $IMAGE_TAG main multiverse restricted universe" \
-    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu ${IMAGE_TAG}-updates main multiverse restricted universe" \
-    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://security.ubuntu.com/ubuntu ${IMAGE_TAG}-security main multiverse restricted universe" \
-    | podman import - "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
+    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $ARCHIVE $IMAGE_TAG main multiverse restricted universe" \
+    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $ARCHIVE ${IMAGE_TAG}-updates main multiverse restricted universe" \
+    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $SECURITY ${IMAGE_TAG}-security main multiverse restricted universe" \
+    | podman import --arch "$ARCH" - "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${OUTPUT_TAG}"
 
 if [[ "$PUBLISH" == "true" ]]; then
-	if [[ -z "$DOCKER_PWD" ]]; then
-		echo "Registry password is required when publish=true" >&2
-		exit 1
-	fi
 	podman login "$DOCKER_REGISTRY" -u "$DOCKER_USER" --password-stdin <<<"$DOCKER_PWD"
-	podman push "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
+	podman push "${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${OUTPUT_TAG}"
 else
-	echo "Publish disabled; local image: ${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${IMAGE_TAG}"
+	echo "Publish disabled; local image: ${DOCKER_REGISTRY}/${DOCKER_USER}/ubuntu:${OUTPUT_TAG}"
 fi

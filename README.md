@@ -6,13 +6,13 @@ This repository contains small-purpose container images and runtime guidance.
 
 | Image | Purpose | Important details |
 | --- | --- | --- |
-| Ubuntu base | Minimal Ubuntu base image | amd64; supports `jammy`, `noble`, and `resolute`; includes APT, `bash`, `curl`, `wget`, Ubuntu keyring, and CA certificates. |
+| Ubuntu base | Minimal Ubuntu base image | amd64 and arm64; supports `jammy`, `noble`, and `resolute`; includes APT, `bash`, `curl`, `wget`, Ubuntu keyring, and CA certificates. |
 | Ubuntu DinD | Docker CLI and daemon in one container | Docker 29.10.2; requires elevated container privileges for the daemon. TLS is enabled by default. |
 | `nsenter` | Run the util-linux `nsenter` utility | Statically linked; version 2.42.4. |
-| Alpine | Minimal Alpine root filesystem | Official Alpine minirootfs for x86_64. |
+| Alpine | Minimal Alpine root filesystem | Official Alpine minirootfs for x86_64 and aarch64. |
 | OpenSSH | Ubuntu OpenSSH server | Listens on port 22; supply authorized keys and rotate host keys appropriately. |
 | OpenLDAP | Ubuntu OpenLDAP server | Requires `LDAP_ROOTPASS` at every startup; it is used during first-time initialization. TLS is not configured by this image. |
-| Ansible | Ansible test/development container | Ubuntu 24.04 with systemd, Ansible, and ansible-lint. This is intentionally larger than the minimal runtime images. |
+| Ansible | Ansible test/development container | Ubuntu Resolute with systemd, Ansible, and ansible-lint. This is intentionally larger than the minimal runtime images. |
 
 ## Usage and configuration
 

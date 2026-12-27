@@ -20,15 +20,24 @@ env:
 
 jobs:
   ubuntu_image:
-    name: Ubuntu base (${{ matrix.release }})
-    runs-on: ubuntu-latest
+    name: Ubuntu base (${{ matrix.release }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         release: [jammy, noble, resolute]
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
+
+      - name: Test Ubuntu base configuration
+        run: bash tests/test-create-baseimage.sh
 
       - name: Build Ubuntu base image
         env:
@@ -40,19 +49,66 @@ jobs:
             "$REGISTRY" \
             "$REGISTRY_USER" \
             "$REGISTRY_PASSWORD" \
-            "$PUBLISH"
+            "$PUBLISH" \
+            "${{ matrix.arch }}" \
+            "${{ matrix.release }}-${{ matrix.arch }}-${{ github.run_id }}"
+
+      - name: Smoke-test Ubuntu base
+        env:
+          RELEASE: ${{ matrix.release }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          sudo podman run --rm --entrypoint /bin/sh \
+            "$REGISTRY/$REGISTRY_USER/ubuntu:$RELEASE-$ARCH-${{ github.run_id }}" \
+            -c 'test "$(dpkg --print-architecture)" = "$1"' -- "$ARCH"
+
+  ubuntu_manifest:
+    name: Publish Ubuntu base manifests
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    needs: ubuntu_image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [jammy, noble, resolute]
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ env.REGISTRY_USER }}
+          password: ${{ secrets.PWD }}
+      - name: Publish multi-platform manifest
+        env:
+          RELEASE: ${{ matrix.release }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/$REGISTRY_USER/ubuntu"
+          tags=(--tag "$image:$RELEASE")
+          if [[ "$RELEASE" == resolute ]]; then
+            tags+=(--tag "$image:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" \
+            "$image:$RELEASE-amd64-$RUN_ID" \
+            "$image:$RELEASE-arm64-$RUN_ID"
+          docker buildx imagetools inspect "$image:$RELEASE" --raw |
+            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | index("amd64") != null and index("arm64") != null'
 
   ubuntu_dind:
     name: Ubuntu ${{ matrix.release }} DinD
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    needs: ubuntu_image
+    timeout-minutes: 90
+    needs: [ubuntu_image, ubuntu_manifest]
+    if: always() && needs.ubuntu_image.result == 'success' && (needs.ubuntu_manifest.result == 'success' || (github.event_name == 'pull_request' && needs.ubuntu_manifest.result == 'skipped'))
     strategy:
       fail-fast: false
       matrix:
         release: [jammy, noble, resolute]
     steps:
       - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to registry
@@ -68,6 +124,7 @@ jobs:
         with:
           context: dind
           file: dind/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
           tags: |
             ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/ubuntu:${{ matrix.release }}-dind-latest
@@ -80,10 +137,12 @@ jobs:
   ubuntu_nsenter:
     name: Ubuntu nsenter
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     needs: ubuntu_dind
+    if: ${{ !cancelled() && needs.ubuntu_dind.result == 'success' }}
     steps:
       - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to registry
@@ -99,6 +158,7 @@ jobs:
         with:
           context: nsenter
           file: nsenter/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
           tags: |
             ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/nsenter:latest
@@ -114,10 +174,14 @@ jobs:
   alpine_image:
     name: Alpine
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     needs: ubuntu_dind
+    if: ${{ !cancelled() && needs.ubuntu_dind.result == 'success' }}
+    outputs:
+      version: ${{ steps.alpine.outputs.version }}
     steps:
       - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v4
 
       - name: Get latest Alpine minirootfs
@@ -137,7 +201,6 @@ jobs:
 
           version=${file#alpine-minirootfs-}
           version=${version%-x86_64.tar.gz}
-          echo "url=$base_url/$file" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Log in to registry
@@ -153,22 +216,26 @@ jobs:
         with:
           context: alpine
           file: alpine/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
           tags: |
             ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/alpine:latest
             ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/alpine:${{ steps.alpine.outputs.version }}
           build-args: |
-            ALPINE_URL=${{ steps.alpine.outputs.url }}
+            ALPINE_VERSION=${{ steps.alpine.outputs.version }}
+            DOWNLOAD_FROM=${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/ubuntu:resolute
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
   ubuntu_opensshd_image:
     name: Ubuntu OpenSSH server
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     needs: ubuntu_dind
+    if: ${{ !cancelled() && needs.ubuntu_dind.result == 'success' }}
     steps:
       - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to registry
@@ -184,6 +251,7 @@ jobs:
         with:
           context: openssh
           file: openssh/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
           tags: |
             ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/sshd:resolute-latest
@@ -197,10 +265,12 @@ jobs:
   ubuntu_openldap_image:
     name: Ubuntu OpenLDAP
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     needs: ubuntu_dind
+    if: ${{ !cancelled() && needs.ubuntu_dind.result == 'success' }}
     steps:
       - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to registry
@@ -216,6 +286,7 @@ jobs:
         with:
           context: openldap
           file: openldap/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
           tags: |
             ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/openldap:resolute-latest
@@ -229,10 +300,12 @@ jobs:
   ubuntu_ansible_image:
     name: Ubuntu Ansible
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     needs: ubuntu_dind
+    if: ${{ !cancelled() && needs.ubuntu_dind.result == 'success' }}
     steps:
       - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to registry
@@ -248,6 +321,7 @@ jobs:
         with:
           context: ansible
           file: ansible/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
           tags: |
             ${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/ansible:latest
@@ -256,3 +330,51 @@ jobs:
             FROM=${{ env.REGISTRY }}/${{ env.REGISTRY_USER }}/ubuntu:resolute
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  verify_images:
+    name: Verify published architectures
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    needs: [ubuntu_manifest, ubuntu_dind, ubuntu_nsenter, alpine_image, ubuntu_opensshd_image, ubuntu_openldap_image, ubuntu_ansible_image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ env.REGISTRY_USER }}
+          password: ${{ secrets.PWD }}
+      - name: Check manifests and run both architectures
+        run: |
+          set -euo pipefail
+          prefix="$REGISTRY/$REGISTRY_USER"
+          images=(
+            ubuntu:jammy ubuntu:noble ubuntu:resolute ubuntu:latest
+            ubuntu:jammy-dind-latest ubuntu:noble-dind-latest ubuntu:resolute-dind-latest
+            nsenter:latest nsenter:2.42.4 alpine:latest "alpine:${{ needs.alpine_image.outputs.version }}"
+            sshd:resolute-latest openldap:resolute-latest
+            ansible:latest ansible:resolute-latest
+          )
+          for image in "${images[@]}"; do
+            docker buildx imagetools inspect "$prefix/$image" --raw |
+              jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | index("amd64") != null and index("arm64") != null'
+          done
+          for arch in amd64 arm64; do
+            for release in jammy noble resolute; do
+              docker run --rm --platform "linux/$arch" --entrypoint /bin/sh \
+                "$prefix/ubuntu:$release" -c 'test "$(dpkg --print-architecture)" = "$1"' -- "$arch"
+              docker run --rm --platform "linux/$arch" --entrypoint /bin/sh \
+                "$prefix/ubuntu:$release-dind-latest" -c 'test "$(dpkg --print-architecture)" = "$1" && docker --version' -- "$arch"
+            done
+            docker run --rm --platform "linux/$arch" "$prefix/nsenter:latest" --version
+            case "$arch" in amd64) alpine_arch=x86_64 ;; arm64) alpine_arch=aarch64 ;; esac
+            docker run --rm --platform "linux/$arch" "$prefix/alpine:latest" \
+              /bin/sh -c 'test "$(apk --print-arch)" = "$1"' -- "$alpine_arch"
+            docker run --rm --platform "linux/$arch" --entrypoint /bin/sh \
+              "$prefix/sshd:resolute-latest" -c 'test "$(dpkg --print-architecture)" = "$1" && test -x /usr/sbin/sshd' -- "$arch"
+            docker run --rm --platform "linux/$arch" --entrypoint /bin/sh \
+              "$prefix/openldap:resolute-latest" -c 'test "$(dpkg --print-architecture)" = "$1" && test -x /usr/sbin/slapd' -- "$arch"
+            docker run --rm --platform "linux/$arch" --entrypoint /bin/sh \
+              "$prefix/ansible:latest" -c 'test "$(dpkg --print-architecture)" = "$1" && ansible --version' -- "$arch"
+          done
